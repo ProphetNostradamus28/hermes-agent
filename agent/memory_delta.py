@@ -122,10 +122,12 @@ def _render(target: str, known: list[str], current: list[str]) -> str:
 
 def stage_memory_note(agent: Any, prompt: Any, messages: list[Any]) -> None:
     """Set this turn's note, empty when the model already knows what is saved. Forks that share a parent's
-    transcript are not the user's next message, and a codex_app_server thread takes no ``api_content``."""
+    transcript are not the user's next message, and a codex_app_server thread takes no ``api_content``. A chat
+    that keeps the files out of its prompt gets no note either: every saved entry would read as a new one."""
     agent._memory_note, agent._memory_note_superseded = "", False
     store = getattr(agent, "_memory_store", None)
     if (not store or not prompt or not isinstance(prompt, str) or getattr(agent, "_persist_disabled", False)
+            or getattr(agent, "skip_memory_prompt", False)
             or getattr(agent, "api_mode", None) == "codex_app_server"):
         return
     lines = ""
