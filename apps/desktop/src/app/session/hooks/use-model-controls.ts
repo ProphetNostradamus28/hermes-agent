@@ -62,6 +62,9 @@ import {
 import { monotonicRevision } from './use-message-stream/utils'
 
 interface ModelControlsOptions {
+  /** A pick is that chat's alone, even in the main pane: never saved as the model new chats start with,
+   *  and never left to the gateway to keep as the profile default. */
+  chatOnly?: boolean
   cacheOwnerConnectionId?: string
   /** Desktop route alias for provider setup; cacheProfile may be a backend target. */
   setupProfile?: string
@@ -260,9 +263,20 @@ function shouldDiscardModelRefresh(opts: {
   )
 }
 
+/** The chat a pick is for, whether the main pane shows it, and whether the pick is also the composer's own
+ *  (what new chats start with). */
+function pickTarget(selection: ModelSelection, chatOnly: boolean) {
+  const primaryRuntimeId = $activeSessionId.get()
+  const liveSessionId = 'sessionId' in selection ? (selection.sessionId ?? null) : primaryRuntimeId
+  const inPrimary = !liveSessionId || liveSessionId === primaryRuntimeId
+
+  return { inPrimary, liveSessionId, touchesPrimary: inPrimary && !chatOnly }
+}
+
 export function useModelControls({
   cacheOwnerConnectionId,
   cacheProfile,
+  chatOnly = false,
   setupProfile,
   queryClient,
   requestGateway
@@ -454,9 +468,7 @@ export function useModelControls({
   // busy primary turn.
   const selectModel = useCallback(
     async (selection: ModelSelection): Promise<boolean> => {
-      const primaryRuntimeId = $activeSessionId.get()
-      const liveSessionId = 'sessionId' in selection ? (selection.sessionId ?? null) : primaryRuntimeId
-      const touchesPrimary = !liveSessionId || liveSessionId === primaryRuntimeId
+      const { inPrimary, liveSessionId, touchesPrimary } = pickTarget(selection, chatOnly)
 
       const readSnapshot = (): ModelPickSnapshot => {
         // The slice is the rollback baseline, not the composer globals: the pill
@@ -668,9 +680,9 @@ export function useModelControls({
 
         clearReconciledPickRoute(pickKey, token)
 
-        const movedAway = touchesPrimary && $activeSessionId.get() !== liveSessionId
+        const movedAway = inPrimary && $activeSessionId.get() !== liveSessionId
 
-        if (movedAway) {
+        if (movedAway && touchesPrimary) {
           releaseComposerModelSelection(selection, composerScope)
         }
 
@@ -838,7 +850,7 @@ export function useModelControls({
         // An abandoned pick (a newer one was made, or the user left the chat)
         // is not the user's current choice; its failure is not worth a toast.
         const abandoned =
-          isPickSuperseded(pickKey, pickToken) || (touchesPrimary && $activeSessionId.get() !== liveSessionId)
+          isPickSuperseded(pickKey, pickToken) || (inPrimary && $activeSessionId.get() !== liveSessionId)
 
         const { confirmedSameRoute, restored } = handleUnapplied(pickToken)
 
@@ -853,7 +865,17 @@ export function useModelControls({
         return false
       }
     },
-    [cacheOwnerConnectionId, cacheProfile, copy, queryClient, requestGateway, setupProfile, t, updateModelOptionsCache]
+    [
+      cacheOwnerConnectionId,
+      cacheProfile,
+      chatOnly,
+      copy,
+      queryClient,
+      requestGateway,
+      setupProfile,
+      t,
+      updateModelOptionsCache
+    ]
   )
 
   return { applySavedMainModel, followDefaultModel, refreshCurrentModel, selectModel }

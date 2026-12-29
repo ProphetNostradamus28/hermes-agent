@@ -52,6 +52,8 @@ export interface ModelSelection {
 }
 
 export interface ModelMenuHostProps {
+  /** The menu changes the open chat and nothing else (`useModelControls`' `chatOnly`). */
+  chatOnly?: boolean
   gateway?: HermesGateway
   ownerConnectionId?: string
   onSelectModel: (selection: ModelSelection) => Promise<boolean> | void
@@ -67,6 +69,7 @@ export interface ModelMenuHostProps {
  * pills edit the same session through one code path.
  */
 export function useModelMenuController({
+  chatOnly = false,
   gateway,
   onSelectModel,
   ownerConnectionId,
@@ -88,7 +91,7 @@ export function useModelMenuController({
   const currentReasoningEffortPending = useStore(view.$reasoningEffortPending)
   const modelPresets = useStore($modelPresets)
   const defaultEffort = useStore($defaultReasoningEffort) || DEFAULT_REASONING_EFFORT
-  const touchesPrimary = view.kind === 'primary'
+  const touchesPrimary = view.kind === 'primary' && !chatOnly
 
   // Subscribe to the SAME query the menu runs (identical key ⇒ React Query
   // dedupes, no second fetch). It must be a live subscription, not a cache
@@ -283,16 +286,19 @@ export function useModelMenuController({
 
     presetFor: (provider, model) => modelPresets[modelPresetKey(provider, model)] ?? {},
 
-    daybreak: {
-      on: daybreakOn,
-      set: on => {
-        void setDaybreak(daybreakRequester(requestGateway), profile, on, ownerConnectionId).then(ok => {
-          if (!ok) {
-            notify({ id: 'daybreak-update-failed', kind: 'error', message: t.shell.modelOptions.daybreakFailed })
+    // One switch for the whole profile, so a menu for a single chat does not offer it.
+    daybreak: chatOnly
+      ? undefined
+      : {
+          on: daybreakOn,
+          set: on => {
+            void setDaybreak(daybreakRequester(requestGateway), profile, on, ownerConnectionId).then(ok => {
+              if (!ok) {
+                notify({ id: 'daybreak-update-failed', kind: 'error', message: t.shell.modelOptions.daybreakFailed })
+              }
+            })
           }
-        })
-      }
-    },
+        },
 
     // The composer picker never persists the profile default. With a session it
     // scopes the switch to that session; with none it's UI state shipped on the
